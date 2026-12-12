@@ -1,3 +1,6 @@
+TRUNCATE TABLE fact_living_standard, fact_healthcare,
+fact_prices, fact_education_sport CASCADE;
+
 -- УРОВЕНЬ ЖИЗНИ (Доходы, Бедность, Пенсии)
 INSERT INTO fact_living_standard (indicator_id, year_id, value_numeric)
 SELECT (SELECT indicator_id
