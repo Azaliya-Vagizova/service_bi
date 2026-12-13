@@ -12,6 +12,8 @@ class StgRawData(Base):
     file_name = Column(String(255))
     indicator_name = Column(String(255))
     year = Column(Integer, nullable=True)
+    month_name = Column(String(20), nullable=True)
+    category_name = Column(String(100), nullable=True)  # <-- НОВАЯ
     value_raw = Column(String(100))
     loaded_at = Column(DateTime, default=datetime.utcnow)
 

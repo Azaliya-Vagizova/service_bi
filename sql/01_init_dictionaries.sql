@@ -1,5 +1,4 @@
-TRUNCATE TABLE stg_raw_data,
-fact_living_standard, fact_healthcare, fact_prices, fact_education_sport,
+TRUNCATE TABLE fact_living_standard, fact_healthcare, fact_prices, fact_education_sport,
 dim_indicator, dim_year, dim_month, dim_disease_class, dim_cpi_category RESTART IDENTITY CASCADE;
 
 -- Года
@@ -31,12 +30,12 @@ INSERT INTO dim_indicator (code, name, unit, category) VALUES
 ('KINDERGARTEN_KIDS', 'Воспитанники детских садов', 'чел.', 'Образование'),
 ('SPORT_FACILITIES', 'Количество спортивных сооружений', 'шт.', 'Образование'),
 ('MORBIDITY', 'Заболеваемость населения', 'случаев', 'Здравоохранение'),
-('REAL_INCOME', 'Реальные денежные доходы', '% к предыдущему году', 'Уровень жизни'),
 ('INCOME_PER_CAPITA', 'Среднедушевые денежные доходы', 'руб.', 'Уровень жизни'),
-('CONSUMER_EXP', 'Потребительские расходы', 'тыс. руб.', 'Уровень жизни'),
 ('CHILD_BENEFIT', 'Размер ежемесячного пособия на ребенка', 'руб.', 'Уровень жизни'),
 ('MIN_WAGE', 'Величина прожиточного минимума', 'руб.', 'Уровень жизни'),
 ('MED_ORGS', 'Число медицинских организаций', 'шт.', 'Здравоохранение'),
 ('CPI_TOTAL', 'Сводный индекс потребительских цен', '%', 'Цены'),
 ('PRICE_HOUSING_PRIMARY', 'Индекс цен на первичное жилье', '%', 'Цены'),
-('PRICE_HOUSING_SECONDARY', 'Индекс цен на вторичное жилье', '%', 'Цены');
+('PRICE_HOUSING_SECONDARY', 'Индекс цен на вторичное жилье', '%', 'Цены'),
+('PRICE_GASOLINE', 'Средняя цена на бензин', 'руб./л', 'Цены'),
+('PRICE_MILK', 'Средняя цена на молоко', 'руб./л', 'Цены');
