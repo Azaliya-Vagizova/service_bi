@@ -291,6 +291,39 @@ def load_staging():
                                         """), {"f": file_name, "i": "Число медицинских организаций", "y": y, "m": None, "c": None, "v": str(val)})
                                         total_rows += 1
 
+                    # health_3 (Заболеваемость населения — только абсолютные значения, до "на 1 000")
+                    elif file_name.startswith('health_3_'):
+                        year_row_idx = None
+                        for idx, row in df.iterrows():
+                            if any(re.match(r'^20[12]\d', str(cell).strip()) for cell in row):
+                                year_row_idx = idx
+                                break
+                        if year_row_idx is not None:
+                            year_cols = []
+                            for col_idx, cell in enumerate(df.iloc[year_row_idx]):
+                                match = re.match(r'^(20[12]\d)', str(cell).strip())
+                                if match:
+                                    y = int(match.group(1))
+                                    if is_valid_year(y):
+                                        year_cols.append((col_idx, y))
+                            if year_cols:
+                                for data_row_idx in range(year_row_idx + 1, len(df)):
+                                    data_row = df.iloc[data_row_idx]
+                                    indicator = str(data_row[0]).strip() if pd.notna(data_row[0]) else None
+                                    if not indicator or len(indicator) < 3 or indicator == 'nan':
+                                        continue
+                                    if 'на 1 000' in indicator or 'на 10 000' in indicator or 'на 100 000' in indicator:
+                                        break
+                                    for col_idx, y in year_cols:
+                                        if col_idx < len(data_row):
+                                            val = clean_val(data_row[col_idx])
+                                            if val is not None:
+                                                conn.execute(text("""
+                                                    INSERT INTO stg_raw_data (file_name, indicator_name, year, month_name, category_name, value_raw) 
+                                                    VALUES (:f, :i, :y, :m, :c, :v)
+                                                """), {"f": file_name, "i": indicator, "y": y, "m": None, "c": None, "v": str(val)})
+                                                total_rows += 1
+
                     # health_8, health_15, health_20, health_28
                     elif any(x in file_name for x in ["health_8", "health_15", "health_20", "health_28"]):
                         year_row_idx = None
@@ -368,7 +401,7 @@ def load_staging():
                                     """), {"f": file_name, "i": "Доля населения с доходами ниже прожиточного минимума", "y": y, "m": None, "c": None, "v": str(val)})
                                     total_rows += 1
 
-                    # inc_9 (пособия — годы в первой колонке)
+                    # inc_9 (пособия — годы в первой колонке, только "базовый")
                     elif "inc_9" in file_name:
                         current_category = None
                         for _, row in df.iterrows():

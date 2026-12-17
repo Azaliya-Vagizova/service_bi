@@ -167,7 +167,7 @@ SELECT
     CAST(s.value_raw AS NUMERIC)
 FROM stg_raw_data s
 JOIN dim_year y ON y.year_value = s.year
-WHERE (s.file_name LIKE '%health_3%' OR s.file_name LIKE '%health_20%' OR s.file_name LIKE '%health_28%')
+WHERE s.file_name LIKE '%health_3%'
   AND s.value_raw ~ '^[0-9.]+$'
   AND s.year IS NOT NULL
   AND s.indicator_name IS NOT NULL
