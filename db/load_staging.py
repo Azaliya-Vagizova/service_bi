@@ -84,15 +84,21 @@ def load_staging():
                                     """), {"f": file_name, "i": "Среднедушевые денежные доходы", "y": current_year, "m": None, "c": None, "v": str(val)})
                                     total_rows += 1
 
-                    # 1_Динамика (ИПЦ с категориями)
+                    # 1_Динамика — пропуск, чтобы не было дублей
                     elif "1_Динамика" in file_name:
-                        for _, row in df.iterrows():
-                            month_cell = str(row[0]).strip() if pd.notna(row[0]) else None
+                        print(f"  {file_name}: пропущен (используем 2_Индекс)")
+                        continue
+
+                    # 2_Индекс (ИПЦ с категориями — 4 колонки, только месяцы из MONTHS)
+                    elif "2_Индекс" in file_name:
+                        for data_row_idx in range(len(df)):
+                            data_row = df.iloc[data_row_idx]
+                            month_cell = str(data_row[0]).strip() if pd.notna(data_row[0]) else None
                             if month_cell in MONTHS:
                                 for col_idx, cat_name in [(1, None), (2, "Продовольственные товары"),
                                                           (3, "Непродовольственные товары"), (4, "Услуги")]:
-                                    if len(row) > col_idx:
-                                        val = clean_val(row[col_idx])
+                                    if len(data_row) > col_idx:
+                                        val = clean_val(data_row[col_idx])
                                         if val is not None and sheet_year:
                                             conn.execute(text("""
                                                 INSERT INTO stg_raw_data (file_name, indicator_name, year, month_name, category_name, value_raw) 
@@ -210,8 +216,8 @@ def load_staging():
                                                 """), {"f": file_name, "i": "Воспитанники детских садов", "y": y, "m": None, "c": None, "v": str(val)})
                                                 total_rows += 1
 
-                    # Остальные цены (2_Индекс, 3_Средние, 4_Средние)
-                    elif any(x in file_name for x in ["2_Индекс", "3_Средние", "4_Средние", "10_", "11_", "12_", "13_", "14_"]):
+                    # Остальные цены (3_Средние, 4_Средние, 10_..., 11_..., и т.д.)
+                    elif any(x in file_name for x in ["3_Средние", "4_Средние", "10_", "11_", "12_", "13_", "14_"]):
                         if not sheet_year:
                             for _, row in df.iterrows():
                                 for cell in row:
@@ -234,7 +240,6 @@ def load_staging():
                                     month_found = m
                                     break
                             if len(row) > 1:
-                                # Для 4_Средние АИ-95 (row[3]), для остальных — row[1]
                                 if "4_Средние" in file_name:
                                     val = clean_val(row[3]) if len(row) > 3 else None
                                 else:
@@ -291,7 +296,7 @@ def load_staging():
                                         """), {"f": file_name, "i": "Число медицинских организаций", "y": y, "m": None, "c": None, "v": str(val)})
                                         total_rows += 1
 
-                    # health_3 (Заболеваемость населения — только первые 18 строк, абсолютные значения)
+                    # health_3 (Заболеваемость — только первые 18 строк, абсолютные значения)
                     elif file_name.startswith('health_3_'):
                         year_row_idx = None
                         for idx, row in df.iterrows():
@@ -382,7 +387,7 @@ def load_staging():
                                             """), {"f": file_name, "i": "Численность среднего медицинского персонала", "y": y, "m": None, "c": None, "v": str(val)})
                                             total_rows += 1
 
-                    # inc_14 (бедность — годы в первой колонке каждой строки)
+                    # inc_14 (бедность)
                     elif "inc_14" in file_name:
                         for _, row in df.iterrows():
                             if not pd.notna(row[0]):
@@ -403,7 +408,7 @@ def load_staging():
                                     """), {"f": file_name, "i": "Доля населения с доходами ниже прожиточного минимума", "y": y, "m": None, "c": None, "v": str(val)})
                                     total_rows += 1
 
-                    # inc_9 (пособия — годы в первой колонке, только "базовый")
+                    # inc_9 (пособия — только "базовый")
                     elif "inc_9" in file_name:
                         current_category = None
                         for _, row in df.iterrows():

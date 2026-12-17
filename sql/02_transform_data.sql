@@ -247,20 +247,25 @@ SELECT
     (SELECT indicator_id FROM dim_indicator WHERE code = 'CPI_TOTAL'),
     y.year_id,
     m.month_id,
-    CASE
-        WHEN s.category_name = 'Продовольственные товары' THEN (SELECT category_id FROM dim_cpi_category WHERE name = 'Продовольственные товары')
-        WHEN s.category_name = 'Непродовольственные товары' THEN (SELECT category_id FROM dim_cpi_category WHERE name = 'Непродовольственные товары')
-        WHEN s.category_name = 'Услуги' THEN (SELECT category_id FROM dim_cpi_category WHERE name = 'Услуги')
-        ELSE NULL
-    END,
-    CAST(s.value_raw AS NUMERIC)
-FROM stg_raw_data s
-JOIN dim_year y ON y.year_value = s.year
-JOIN dim_month m ON m.month_name = s.month_name
-WHERE s.file_name LIKE '%1_Динамика%'
-  AND s.value_raw ~ '^[0-9.]+$'
-  AND s.year IS NOT NULL
-  AND s.month_name IS NOT NULL;
+    c.category_id,
+    CAST(d.value_raw AS NUMERIC)
+FROM (
+    SELECT DISTINCT ON (s.year, s.month_name, s.category_name)
+           s.year,
+           s.month_name,
+           s.category_name,
+           s.value_raw
+    FROM stg_raw_data s
+    WHERE s.file_name LIKE '%2_Индекс%'
+      AND s.indicator_name = 'CPI_TOTAL'
+      AND s.year IS NOT NULL
+      AND s.month_name IS NOT NULL
+      AND s.value_raw ~ '^[0-9.]+$'
+    ORDER BY s.year, s.month_name, s.category_name, s.value_raw
+) d
+JOIN dim_year  y ON y.year_value = d.year
+JOIN dim_month m ON m.month_name = d.month_name
+LEFT JOIN dim_cpi_category c ON c.name = d.category_name;
 
 -- 4.4. Первичное жилье (PRICE_HOUSING_PRIMARY) - только первый IV квартал за год
 INSERT INTO fact_prices (indicator_id, year_id, month_id, value_numeric)
