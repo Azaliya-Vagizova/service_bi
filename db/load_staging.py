@@ -172,7 +172,7 @@ def load_staging():
                                 """), {"f": file_name, "i": "Средний размер пенсии", "y": y, "m": None, "c": None, "v": str(val)})
                                 total_rows += 1
 
-                    # inc_15, inc_16 — пропуск, чтобы не было дублей
+                    # inc_15, inc_16 — пропуск
                     elif any(x in file_name for x in ["inc_15", "inc_16"]):
                         print(f"  {file_name}: пропущен (дубль/архив, используем inc_8)")
                         continue
@@ -291,7 +291,7 @@ def load_staging():
                                         """), {"f": file_name, "i": "Число медицинских организаций", "y": y, "m": None, "c": None, "v": str(val)})
                                         total_rows += 1
 
-                    # health_3 (Заболеваемость населения — только абсолютные значения, до "на 1 000")
+                    # health_3 (Заболеваемость населения — только первые 18 строк, абсолютные значения)
                     elif file_name.startswith('health_3_'):
                         year_row_idx = None
                         for idx, row in df.iterrows():
@@ -307,13 +307,14 @@ def load_staging():
                                     if is_valid_year(y):
                                         year_cols.append((col_idx, y))
                             if year_cols:
+                                count = 0
                                 for data_row_idx in range(year_row_idx + 1, len(df)):
+                                    if count >= 18:
+                                        break
                                     data_row = df.iloc[data_row_idx]
                                     indicator = str(data_row[0]).strip() if pd.notna(data_row[0]) else None
                                     if not indicator or len(indicator) < 3 or indicator == 'nan':
                                         continue
-                                    if 'на 1 000' in indicator or 'на 10 000' in indicator or 'на 100 000' in indicator:
-                                        break
                                     for col_idx, y in year_cols:
                                         if col_idx < len(data_row):
                                             val = clean_val(data_row[col_idx])
@@ -323,6 +324,7 @@ def load_staging():
                                                     VALUES (:f, :i, :y, :m, :c, :v)
                                                 """), {"f": file_name, "i": indicator, "y": y, "m": None, "c": None, "v": str(val)})
                                                 total_rows += 1
+                                    count += 1
 
                     # health_8, health_15, health_20, health_28
                     elif any(x in file_name for x in ["health_8", "health_15", "health_20", "health_28"]):
