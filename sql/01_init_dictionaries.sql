@@ -1,5 +1,4 @@
-TRUNCATE TABLE fact_living_standard, fact_healthcare, fact_prices, fact_education_sport,
-dim_indicator, dim_year, dim_month, dim_disease_class, dim_cpi_category RESTART IDENTITY CASCADE;
+TRUNCATE TABLE dim_indicator, dim_year, dim_month, dim_disease_class, dim_cpi_category RESTART IDENTITY CASCADE;
 
 -- Года
 INSERT INTO dim_year (year_value) SELECT generate_series(2010, 2026);

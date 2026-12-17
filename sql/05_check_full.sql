@@ -1,6 +1,5 @@
 -- 1. Общее количество строк в каждой витрине
-SELECT 'fact_living_standard' AS table_name, COUNT(*) AS total_rows
-FROM fact_living_standard
+SELECT 'fact_living_standard' AS table_name, COUNT(*) AS total_rows FROM fact_living_standard
 UNION ALL
 SELECT 'fact_healthcare', COUNT(*) FROM fact_healthcare
 UNION ALL

@@ -62,8 +62,30 @@ def load_staging():
                     if sheet_name_clean in MONTHS:
                         sheet_month = sheet_name_clean
 
+                    # inc_3 (Среднедушевые доходы — годы в строках, "Год")
+                    if "inc_3" in file_name:
+                        current_year = None
+                        for _, row in df.iterrows():
+                            first_cell = str(row[0]).strip() if pd.notna(row[0]) else None
+                            if not first_cell:
+                                continue
+
+                            year_match = re.match(r'^(20[12]\d)', first_cell)
+                            if year_match:
+                                current_year = int(year_match.group(1))
+                                continue
+
+                            if first_cell == 'Год' and current_year and len(row) > 1:
+                                val = clean_val(row[1])
+                                if val is not None and is_valid_year(current_year):
+                                    conn.execute(text("""
+                                        INSERT INTO stg_raw_data (file_name, indicator_name, year, month_name, category_name, value_raw) 
+                                        VALUES (:f, :i, :y, :m, :c, :v)
+                                    """), {"f": file_name, "i": "Среднедушевые денежные доходы", "y": current_year, "m": None, "c": None, "v": str(val)})
+                                    total_rows += 1
+
                     # 1_Динамика (ИПЦ с категориями)
-                    if "1_Динамика" in file_name:
+                    elif "1_Динамика" in file_name:
                         for _, row in df.iterrows():
                             month_cell = str(row[0]).strip() if pd.notna(row[0]) else None
                             if month_cell in MONTHS:
@@ -78,39 +100,87 @@ def load_staging():
                                             """), {"f": file_name, "i": "CPI_TOTAL", "y": sheet_year, "m": month_cell, "c": cat_name, "v": str(val)})
                                             total_rows += 1
 
-                    # inc_8, inc_15, inc_16 (Пенсии — годы в строке)
-                    elif any(x in file_name for x in ["inc_8", "inc_15", "inc_16"]):
-                        year_row_idx = None
-                        for idx, row in df.iterrows():
-                            if any(re.match(r'^20[12]\d', str(cell).strip()) for cell in row):
-                                year_row_idx = idx
-                                break
-                        if year_row_idx is not None:
-                            year_cols = []
-                            for col_idx, cell in enumerate(df.iloc[year_row_idx]):
-                                match = re.match(r'^(20[12]\d)', str(cell).strip())
-                                if match:
-                                    y = int(match.group(1))
-                                    if is_valid_year(y):
-                                        year_cols.append((col_idx, y))
-                            if year_cols:
-                                for data_row_idx in range(year_row_idx + 1, len(df)):
-                                    data_row = df.iloc[data_row_idx]
-                                    indicator = str(data_row[0]).strip() if pd.notna(data_row[0]) else None
-                                    if not indicator or len(indicator) < 3 or indicator == 'nan':
-                                        continue
-                                    for col_idx, y in year_cols:
-                                        if col_idx < len(data_row):
-                                            val = clean_val(data_row[col_idx])
-                                            if val is not None and val > 1000:
-                                                conn.execute(text("""
-                                                    INSERT INTO stg_raw_data (file_name, indicator_name, year, month_name, category_name, value_raw) 
-                                                    VALUES (:f, :i, :y, :m, :c, :v)
-                                                """), {"f": file_name, "i": "Средний размер пенсии", "y": y, "m": None, "c": None, "v": str(val)})
-                                                total_rows += 1
+                    # inc_8 (Пенсии — только актуальный файл, без дублей)
+                    elif "inc_8" in file_name:
+                        header_rows = []
+                        for idx in range(len(df)):
+                            cnt = sum(
+                                1 for cell in df.iloc[idx]
+                                if pd.notna(cell) and re.fullmatch(r'20[12]\d(\.0)?', str(cell).strip())
+                            )
+                            if cnt >= 3:
+                                header_rows.append(idx)
 
-                    # health_9 (Сады — годы в строке)
+                        for h_idx in header_rows:
+                            block_title = ''
+                            for k in range(h_idx - 1, max(-1, h_idx - 8), -1):
+                                text_k = ' '.join(str(x).lower() for x in df.iloc[k] if pd.notna(x))
+                                if 'назначенных пенсий' in text_k:
+                                    block_title = text_k
+                                    break
+
+                            if not block_title or 'реальный' in block_title:
+                                continue
+
+                            explicit = {}
+                            for col_idx in range(len(df.columns)):
+                                cell = df.iat[h_idx, col_idx]
+                                if pd.notna(cell):
+                                    m = re.fullmatch(r'(20[12]\d)(\.0)?', str(cell).strip())
+                                    if m and is_valid_year(int(m.group(1))):
+                                        explicit[col_idx] = int(m.group(1))
+                            if not explicit:
+                                continue
+
+                            year_cols = {}
+                            cols = sorted(explicit)
+                            for i, col_idx in enumerate(cols):
+                                end = cols[i + 1] if i + 1 < len(cols) else col_idx + 1
+                                for c in range(col_idx, end):
+                                    year_cols[c] = explicit[col_idx]
+
+                            variants = {}
+                            if h_idx + 1 < len(df):
+                                for c in range(len(df.columns)):
+                                    cell = df.iat[h_idx + 1, c]
+                                    if pd.notna(cell) and str(cell).strip():
+                                        variants[c] = str(cell).strip().lower()
+
+                            data_idx = None
+                            for i in range(h_idx + 1, min(h_idx + 6, len(df))):
+                                nums = sum(1 for c in year_cols if clean_val(df.iat[i, c]) is not None)
+                                if nums >= 2:
+                                    data_idx = i
+                                    break
+                            if data_idx is None:
+                                continue
+
+                            for c, y in year_cols.items():
+                                if 'с учетом' in variants.get(c, ''):
+                                    continue
+
+                                val = clean_val(df.iat[data_idx, c])
+                                if val is None:
+                                    continue
+
+                                if val == y or not (1000 <= val <= 1000000):
+                                    continue
+
+                                conn.execute(text("""
+                                    INSERT INTO stg_raw_data (file_name, indicator_name, year, month_name, category_name, value_raw) 
+                                    VALUES (:f, :i, :y, :m, :c, :v)
+                                """), {"f": file_name, "i": "Средний размер пенсии", "y": y, "m": None, "c": None, "v": str(val)})
+                                total_rows += 1
+
+                    # inc_15, inc_16 — пропуск, чтобы не было дублей
+                    elif any(x in file_name for x in ["inc_15", "inc_16"]):
+                        print(f"  {file_name}: пропущен (дубль/архив, используем inc_8)")
+                        continue
+
+                    # health_9 (Дет. сады — только ПЕРВЫЙ лист, годы в строке)
                     elif "health_9" in file_name:
+                        if sheet_name != xls.sheet_names[0]:
+                            continue
                         year_row_idx = None
                         for idx, row in df.iterrows():
                             if any(re.match(r'^20[12]\d', str(cell).strip()) for cell in row):
@@ -140,7 +210,7 @@ def load_staging():
                                                 """), {"f": file_name, "i": "Воспитанники детских садов", "y": y, "m": None, "c": None, "v": str(val)})
                                                 total_rows += 1
 
-                    # Остальные цены
+                    # Остальные цены (2_Индекс, 3_Средние, 4_Средние)
                     elif any(x in file_name for x in ["2_Индекс", "3_Средние", "4_Средние", "10_", "11_", "12_", "13_", "14_"]):
                         if not sheet_year:
                             for _, row in df.iterrows():
@@ -164,7 +234,11 @@ def load_staging():
                                     month_found = m
                                     break
                             if len(row) > 1:
-                                val = clean_val(row[1])
+                                # Для 4_Средние АИ-95 (row[3]), для остальных — row[1]
+                                if "4_Средние" in file_name:
+                                    val = clean_val(row[3]) if len(row) > 3 else None
+                                else:
+                                    val = clean_val(row[1])
                                 if val is not None and is_valid_year(sheet_year):
                                     conn.execute(text("""
                                         INSERT INTO stg_raw_data (file_name, indicator_name, year, month_name, category_name, value_raw) 
@@ -273,12 +347,13 @@ def load_staging():
                                             """), {"f": file_name, "i": "Численность среднего медицинского персонала", "y": y, "m": None, "c": None, "v": str(val)})
                                             total_rows += 1
 
-                    # inc_14, inc_9 (годы в строках)
-                    elif any(x in file_name for x in ["inc_14", "inc_9"]):
+                    # inc_14 (бедность — годы в первой колонке каждой строки)
+                    elif "inc_14" in file_name:
                         for _, row in df.iterrows():
                             if not pd.notna(row[0]):
                                 continue
-                            match = re.match(r'^(20[12]\d)', str(row[0]).strip())
+                            cell_str = str(row[0]).strip()
+                            match = re.match(r'^(20[12]\d)', cell_str)
                             if not match:
                                 continue
                             y = int(match.group(1))
@@ -290,10 +365,33 @@ def load_staging():
                                     conn.execute(text("""
                                         INSERT INTO stg_raw_data (file_name, indicator_name, year, month_name, category_name, value_raw) 
                                         VALUES (:f, :i, :y, :m, :c, :v)
-                                    """), {"f": file_name, "i": file_name, "y": y, "m": None, "c": None, "v": str(val)})
+                                    """), {"f": file_name, "i": "Доля населения с доходами ниже прожиточного минимума", "y": y, "m": None, "c": None, "v": str(val)})
                                     total_rows += 1
 
-                    # универсальная
+                    # inc_9 (пособия — годы в первой колонке)
+                    elif "inc_9" in file_name:
+                        current_category = None
+                        for _, row in df.iterrows():
+                            first_cell = str(row[0]).strip() if pd.notna(row[0]) else None
+                            if not first_cell:
+                                continue
+
+                            if not re.match(r'^(20[12]\d)', first_cell):
+                                current_category = first_cell.lower()
+                                continue
+
+                            if current_category and 'базовый' in current_category:
+                                y = int(re.match(r'^(20[12]\d)', first_cell).group(1))
+                                if is_valid_year(y) and len(row) > 1:
+                                    val = clean_val(row[1])
+                                    if val is not None:
+                                        conn.execute(text("""
+                                            INSERT INTO stg_raw_data (file_name, indicator_name, year, month_name, category_name, value_raw) 
+                                            VALUES (:f, :i, :y, :m, :c, :v)
+                                        """), {"f": file_name, "i": "Размер ежемесячного пособия на ребенка", "y": y, "m": None, "c": None, "v": str(val)})
+                                        total_rows += 1
+
+                    # Универсальная
                     else:
                         if not sheet_year or is_valid_year(sheet_year):
                             for _, row in df.iterrows():

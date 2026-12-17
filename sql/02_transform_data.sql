@@ -16,7 +16,7 @@ WHERE s.file_name LIKE '%inc_6%'
   AND s.value_raw ~ '^[0-9.]+$'
   AND s.year IS NOT NULL;
 
--- 1.2. Среднедушевые доходы (INCOME_PER_CAPITA)
+-- 1.2. Среднедушевые доходы (INCOME_PER_CAPITA) - только годовые значения
 INSERT INTO fact_living_standard (indicator_id, year_id, value_numeric)
 SELECT
     (SELECT indicator_id FROM dim_indicator WHERE code = 'INCOME_PER_CAPITA'),
@@ -24,22 +24,28 @@ SELECT
     CAST(s.value_raw AS NUMERIC)
 FROM stg_raw_data s
 JOIN dim_year y ON y.year_value = s.year
-WHERE s.file_name LIKE '%inc_6%'
-  AND s.indicator_name LIKE '%на душу населения%'
+WHERE s.file_name LIKE '%inc_3%'
   AND s.value_raw ~ '^[0-9.]+$'
-  AND s.year IS NOT NULL;
+  AND s.year IS NOT NULL
+  AND CAST(s.value_raw AS NUMERIC) > 1000;
 
 -- 1.3. Бедность (POVERTY)
 INSERT INTO fact_living_standard (indicator_id, year_id, value_numeric)
 SELECT
-    (SELECT indicator_id FROM dim_indicator WHERE code = 'POVERTY'),
+    (SELECT indicator_id
+     FROM dim_indicator
+     WHERE code = 'POVERTY'),
     y.year_id,
     CAST(s.value_raw AS NUMERIC)
 FROM stg_raw_data s
-JOIN dim_year y ON y.year_value = s.year
+JOIN dim_year y
+    ON y.year_value = CAST(
+        SUBSTRING(s.indicator_name FROM '(20[12][0-9])')
+        AS INTEGER
+    )
 WHERE s.file_name LIKE '%inc_14%'
-  AND s.value_raw ~ '^[0-9.]+$'
-  AND s.year IS NOT NULL;
+  AND s.indicator_name ~ '20[12][0-9]'
+  AND s.value_raw ~ '^[0-9]+(\.[0-9]+)?$';
 
 -- 1.4. Пенсии (PENSION_AVG)
 INSERT INTO fact_living_standard (indicator_id, year_id, value_numeric)
@@ -116,10 +122,11 @@ SELECT
     CAST(s.value_raw AS NUMERIC)
 FROM stg_raw_data s
 JOIN dim_year y ON y.year_value = s.year
-WHERE (s.file_name LIKE '%health_8%' OR s.file_name LIKE '%health_17%' OR s.file_name LIKE '%health_30%' OR s.file_name LIKE '%health_34%' OR s.file_name LIKE '%health_35%')
-  AND s.indicator_name LIKE '%Число больничных коек%'
+WHERE s.file_name LIKE '%health_8%'
+  AND s.indicator_name = 'Число больничных коек'
   AND s.value_raw ~ '^[0-9.]+$'
-  AND s.year IS NOT NULL;
+  AND s.year IS NOT NULL
+  AND CAST(s.value_raw AS NUMERIC) > 1000; -- отсекаем "на 10 000" (там меньше 100)
 
 -- 2.4. Медорганизации (MED_ORGS)
 INSERT INTO fact_healthcare (indicator_id, year_id, value_numeric)
@@ -185,9 +192,10 @@ SELECT
 FROM stg_raw_data s
 JOIN dim_year y ON y.year_value = s.year
 WHERE s.file_name LIKE '%health_9%'
+  AND s.indicator_name LIKE '%Воспитанники%'
   AND s.value_raw ~ '^[0-9.]+$'
-  AND s.year IS NOT NULL
-  AND CAST(s.value_raw AS NUMERIC) > 100;
+  AND s.year IS NOT NULL;
+
 
 -- 3.2. Спортивные сооружения (SPORT_FACILITIES)
 INSERT INTO fact_education_sport (indicator_id, year_id, value_numeric)
@@ -254,7 +262,7 @@ WHERE s.file_name LIKE '%1_Динамика%'
   AND s.year IS NOT NULL
   AND s.month_name IS NOT NULL;
 
--- 4.4. Первичное жилье (PRICE_HOUSING_PRIMARY)
+-- 4.4. Первичное жилье (PRICE_HOUSING_PRIMARY) - только первый IV квартал за год
 INSERT INTO fact_prices (indicator_id, year_id, month_id, value_numeric)
 SELECT
     (SELECT indicator_id FROM dim_indicator WHERE code = 'PRICE_HOUSING_PRIMARY'),
@@ -264,11 +272,19 @@ SELECT
 FROM stg_raw_data s
 JOIN dim_year y ON y.year_value = s.year
 WHERE s.file_name LIKE '%9_Индексы%'
-  AND s.indicator_name LIKE '%IV квартал%'
+  AND s.indicator_name = 'IV квартал'
   AND s.value_raw ~ '^[0-9.]+$'
-  AND s.year IS NOT NULL;
+  AND s.year IS NOT NULL
+  AND s.year <= 2025
+  AND s.raw_id = (
+      SELECT MIN(raw_id) FROM stg_raw_data s2
+      WHERE s2.file_name LIKE '%9_Индексы%'
+        AND s2.indicator_name = 'IV квартал'
+        AND s2.year = s.year
+        AND s2.value_raw ~ '^[0-9.]+$'
+  );
 
--- 4.5. Вторичное жилье (PRICE_HOUSING_SECONDARY)
+-- 4.5. Вторичное жилье (PRICE_HOUSING_SECONDARY) - только первый IV квартал за год
 INSERT INTO fact_prices (indicator_id, year_id, month_id, value_numeric)
 SELECT
     (SELECT indicator_id FROM dim_indicator WHERE code = 'PRICE_HOUSING_SECONDARY'),
@@ -278,6 +294,14 @@ SELECT
 FROM stg_raw_data s
 JOIN dim_year y ON y.year_value = s.year
 WHERE s.file_name LIKE '%8_Индексы%'
-  AND s.indicator_name LIKE '%IV квартал%'
+  AND s.indicator_name = 'IV квартал'
   AND s.value_raw ~ '^[0-9.]+$'
-  AND s.year IS NOT NULL;
+  AND s.year IS NOT NULL
+  AND s.year <= 2025
+  AND s.raw_id = (
+      SELECT MIN(raw_id) FROM stg_raw_data s2
+      WHERE s2.file_name LIKE '%8_Индексы%'
+        AND s2.indicator_name = 'IV квартал'
+        AND s2.year = s.year
+        AND s2.value_raw ~ '^[0-9.]+$'
+  );
